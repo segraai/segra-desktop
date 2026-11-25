@@ -63,6 +63,48 @@ async function renderMessages(
 }
 
 describe("ChatMessages error action", () => {
+	it("shows Retry below the failed prompt and hides it while running", async () => {
+		const onClick = vi.fn(async () => {});
+		const messages: ChatMessage[] = [
+			{
+				id: "old",
+				sessionId: "session-1",
+				role: "user",
+				content: "Earlier prompt",
+				createdAt: 1,
+			},
+			{
+				id: "latest",
+				sessionId: "session-1",
+				role: "user",
+				content: "Latest prompt",
+				createdAt: 3,
+			},
+			{
+				id: "failure",
+				sessionId: "session-1",
+				role: "error",
+				content: "Request failed",
+				createdAt: 4,
+			},
+		];
+		const retryPrompt = { submittedAt: 2, onClick };
+		const findRetry = () =>
+			[...container.querySelectorAll("button")].find(
+				(button) => button.textContent === "Retry",
+			);
+
+		await renderMessages(messages, { status: "failed", retryPrompt });
+		const button = findRetry();
+		expect(button?.closest('[data-message-id="latest"]')).not.toBeNull();
+		expect(button).toBeDefined();
+		await act(async () => button?.click());
+		expect(onClick).toHaveBeenCalledOnce();
+
+		await renderMessages(messages, { status: "running", retryPrompt });
+		expect(findRetry()).toBeUndefined();
+	});
+
 	it("keeps the recovery action when the error is already in the transcript", async () => {
 		const onClick = vi.fn();
 		await renderMessages(

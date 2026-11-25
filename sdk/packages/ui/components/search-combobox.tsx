@@ -18,6 +18,7 @@ export interface SearchComboboxOption {
 	label: string;
 	/** Id of the section this option belongs to (see `sections`). */
 	section?: string;
+	tooltip?: string;
 	value: string;
 }
 
@@ -55,7 +56,7 @@ export interface SearchComboboxProps {
 }
 
 function optionMatches(option: SearchComboboxOption, query: string): boolean {
-	return `${option.label} ${option.description ?? ""} ${option.value}`
+	return `${option.label} ${option.description ?? option.tooltip ?? ""} ${option.value}`
 		.toLowerCase()
 		.includes(query);
 }
@@ -228,6 +229,7 @@ export function SearchCombobox({
 		const isActive = index === activeIndex;
 		return (
 			<button
+				aria-description={option.tooltip}
 				aria-selected={isSelected}
 				className={[
 					"cline-ui-search-combobox__option flex w-full cursor-pointer items-center gap-2 rounded-cline-ui-md border-0 px-2 py-1.5 text-left text-cline-ui-foreground",
@@ -250,6 +252,7 @@ export function SearchCombobox({
 				}}
 				role="option"
 				tabIndex={-1}
+				title={option.tooltip}
 				type="button"
 			>
 				{option.icon}

@@ -13,6 +13,7 @@ import {
 	Copy,
 	Loader2,
 	PencilIcon,
+	RotateCcw,
 	SplitIcon,
 	UndoIcon,
 } from "lucide-react";
@@ -146,6 +147,7 @@ export const MessageBubble = memo(function MessageBubble({
 	runCount,
 	isStreaming = false,
 	onCopyMessage,
+	onRetryPrompt,
 	onExpandImage,
 	onEditMessage,
 	editDisabled = false,
@@ -171,6 +173,7 @@ export const MessageBubble = memo(function MessageBubble({
 	message: ChatMessage;
 	runCount?: number;
 	isStreaming?: boolean;
+	onRetryPrompt?: () => Promise<void>;
 	onCopyMessage?: (messageId: string, content: string) => void | Promise<void>;
 	onExpandImage?: (image: ChatMessageImage) => void;
 	onEditMessage?: (
@@ -348,6 +351,20 @@ export const MessageBubble = memo(function MessageBubble({
 					</div>
 				) : null}
 			</MessageContent>
+
+			{onRetryPrompt ? (
+				<div className={cn("mt-1 flex", isUser && "justify-end")}>
+					<Button
+						onClick={() => void onRetryPrompt()}
+						size="sm"
+						type="button"
+						variant="ghost"
+					>
+						<RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+						Retry
+					</Button>
+				</div>
+			) : null}
 
 			{shouldRenderUserActions ? (
 				<>

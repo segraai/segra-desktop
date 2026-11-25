@@ -1949,6 +1949,51 @@ function ChatThreadPane({
 		[isCloudSession, setPendingAttachments],
 	);
 
+	const [lastSubmission, setLastSubmission] = useState<{
+		threadId: string;
+		prompt: string;
+		files: File[];
+		submittedAt: number;
+		dispatchFailed?: boolean;
+		inNewWorktree: boolean;
+	}>();
+	const retryInProgress = useRef(false);
+
+	const handleRetryPrompt = useCallback(async () => {
+		if (
+			!lastSubmission ||
+			lastSubmission.threadId !== threadId ||
+			retryInProgress.current
+		) {
+			return;
+		}
+		retryInProgress.current = true;
+		const submission = {
+			...lastSubmission,
+			submittedAt: Date.now(),
+			dispatchFailed: false,
+		};
+		setLastSubmission(submission);
+		try {
+			const promptTaken = await sendPrompt(
+				submission.prompt,
+				submission.files,
+				{
+					inNewWorktree: !sessionId && submission.inNewWorktree,
+				},
+			);
+			if (!promptTaken) {
+				setLastSubmission((current) =>
+					current === submission
+						? { ...submission, dispatchFailed: true }
+						: current,
+				);
+			}
+		} finally {
+			retryInProgress.current = false;
+		}
+	}, [lastSubmission, sendPrompt, sessionId, threadId]);
+
 	const handleSend = useCallback(
 		async (prompt: string) => {
 			const trimmed = prompt.trim();
@@ -1965,14 +2010,26 @@ function ChatThreadPane({
 			const restorePrompt = clearPromptForSend();
 			const toSend = [...pendingAttachments];
 			setPendingAttachments([]);
-			const promptTaken = await sendPrompt(trimmed, toSend, {
-				inNewWorktree: workIn === "worktree" && isNewThread,
-			});
+			const inNewWorktree = workIn === "worktree" && isNewThread;
+			const submission = {
+				threadId,
+				prompt: trimmed,
+				files: toSend,
+				submittedAt: Date.now(),
+				inNewWorktree,
+			};
+			setLastSubmission(submission);
+			const promptTaken = await sendPrompt(trimmed, toSend, { inNewWorktree });
 			// The prompt never reached the runtime (e.g. the provider connection
 			// failed): hand it back so the user can fix the provider and resend
 			// without retyping, but only if this pane still owns the unchanged draft.
-			if (!promptTaken && restorePrompt(trimmed)) {
-				handleAttachFiles(toSend);
+			if (!promptTaken) {
+				setLastSubmission((current) =>
+					current === submission
+						? { ...submission, dispatchFailed: true }
+						: current,
+				);
+				if (restorePrompt(trimmed)) handleAttachFiles(toSend);
 			}
 		},
 		[
@@ -2701,6 +2758,15 @@ function ChatThreadPane({
 										? {
 												label: "Connect GitHub",
 												onClick: () => openGitHubConnect(cloudConnectUrl),
+											}
+										: undefined
+								}
+								retryPrompt={
+									lastSubmission?.threadId === threadId && !cloudConnectUrl
+										? {
+												submittedAt: lastSubmission.submittedAt,
+												dispatchFailed: lastSubmission.dispatchFailed,
+												onClick: handleRetryPrompt,
 											}
 										: undefined
 								}

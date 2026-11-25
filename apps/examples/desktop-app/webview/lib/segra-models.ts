@@ -82,23 +82,52 @@ export function useSegraModelAccess(active: boolean) {
 	return { access: active ? access : null, refresh };
 }
 
+const SEGRA_MODEL_LABELS = new Map([
+	[
+		"0gm-1.0-35b-a3b",
+		{
+			label: "Basic · 0GM 1.0",
+			description: "Quick questions and simple edits",
+		},
+	],
+	[
+		"glm-5.3-flash",
+		{
+			label: "Balanced · GLM 5.3 Flash",
+			description: "Everyday coding and debugging",
+		},
+	],
+	[
+		"glm-5.3",
+		{
+			label: "Advanced · GLM 5.3",
+			description: "Complex tasks and deeper reasoning",
+		},
+	],
+]);
+
 /** Segra's picker: models the account can use, then Pro models, labelled. */
 export function applySegraAccess(
 	picker: ModelPickerData,
 	access: SegraModelAccess | null,
 ): ModelPickerData {
-	if (!access) return picker;
 	const options: SearchComboboxOption[] = picker.options.map((option) => {
-		const info = access.byId.get(option.value);
-		if (!info) return { ...option, section: "included" };
+		const info = access?.byId.get(option.value);
+		const display = SEGRA_MODEL_LABELS.get(option.value.toLowerCase());
 		return {
 			...option,
-			label: info.name?.trim() || option.label,
-			badge: info.pro ? "Pro" : undefined,
-			description: info.description,
-			section: info.available ? "included" : "locked",
+			label: display?.label || info?.name?.trim() || option.label,
+			badge: info?.pro ? "Pro" : option.badge,
+			description: undefined,
+			tooltip: display?.description || info?.description || option.description,
+			section: access
+				? info?.available === false
+					? "locked"
+					: "included"
+				: option.section,
 		};
 	});
+	if (!access) return { ...picker, options };
 	const order = (o: SearchComboboxOption) => (o.section === "locked" ? 1 : 0);
 	options.sort((a, b) => order(a) - order(b));
 	const hasLocked = options.some((o) => o.section === "locked");
@@ -106,16 +135,7 @@ export function applySegraAccess(
 		options,
 		sections: [
 			{ id: "included", label: hasLocked ? "Your models" : "Models" },
-			...(hasLocked
-				? [
-						{
-							id: "locked",
-							label: "Pro",
-							description:
-								"Need a paid account. Select one to see what it's good at.",
-						},
-					]
-				: []),
+			...(hasLocked ? [{ id: "locked", label: "Pro" }] : []),
 		],
 	};
 }

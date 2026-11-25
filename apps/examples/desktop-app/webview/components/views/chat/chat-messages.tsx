@@ -87,6 +87,11 @@ type ChatMessagesProps = {
 	) => void | Promise<void>;
 	onForkSession?: () => void | Promise<void>;
 	startingLabel?: string;
+	retryPrompt?: {
+		submittedAt: number;
+		dispatchFailed?: boolean;
+		onClick: () => Promise<void>;
+	};
 	errorAction?: { label: string; onClick: () => void | Promise<void> };
 	onProceedWhileRunning?: (
 		sessionId: string,
@@ -129,6 +134,7 @@ function ChatMessagesImpl({
 	onForkSession,
 	startingLabel,
 	errorAction,
+	retryPrompt,
 	onProceedWhileRunning,
 	onFixCredentials,
 }: ChatMessagesProps) {
@@ -156,6 +162,31 @@ function ChatMessagesImpl({
 			lastErrorMessage: errorMessage,
 		};
 	}, [messages]);
+	const retryMessage = useMemo(() => {
+		if (
+			!retryPrompt ||
+			isSessionSwitching ||
+			(status !== "failed" && status !== "error")
+		) {
+			return undefined;
+		}
+		if (
+			lastErrorMessage &&
+			lastErrorMessage.createdAt < retryPrompt.submittedAt
+		) {
+			return undefined;
+		}
+		const userMessage = messages.findLast(
+			(message) => message.role === "user" && !isSystemSteeringMessage(message),
+		);
+		if (userMessage && userMessage.createdAt >= retryPrompt.submittedAt) {
+			return !lastErrorMessage ||
+				lastErrorMessage.createdAt >= userMessage.createdAt
+				? userMessage
+				: undefined;
+		}
+		return retryPrompt.dispatchFailed ? lastErrorMessage : undefined;
+	}, [isSessionSwitching, lastErrorMessage, messages, retryPrompt, status]);
 	const shouldShowErrorBanner =
 		Boolean(error) &&
 		(Boolean(errorAction) ||
@@ -716,6 +747,11 @@ function ChatMessagesImpl({
 												runCount={userRunCountByMessage.get(message)}
 												onExpandImage={handleExpandImage}
 												onCopyMessage={handleCopyMessage}
+												onRetryPrompt={
+													message === retryMessage && !sessionVersioningPending
+														? retryPrompt?.onClick
+														: undefined
+												}
 												onEditMessage={
 													onEditMessage ? requestEditMessage : undefined
 												}

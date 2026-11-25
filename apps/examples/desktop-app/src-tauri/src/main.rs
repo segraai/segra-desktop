@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 use tauri::menu::{Menu, MenuItemKind, PredefinedMenuItem, Submenu};
 use tauri::{
     menu::{MenuBuilder, MenuItem},
-    tray::TrayIconBuilder,
+    tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent},
     Emitter, Manager, RunEvent, State, WindowEvent,
 };
 use tauri_plugin_updater::UpdaterExt;
@@ -1514,11 +1514,24 @@ fn setup_tray_icon(
     let tray = TrayIconBuilder::with_id(TRAY_ICON_ID)
         .icon(icon)
         .menu(&menu)
+        .show_menu_on_left_click(false)
         .tooltip(tray_tooltip_text(app.package_info().name.as_str(), 0));
     #[cfg(target_os = "macos")]
     let tray = tray.icon_as_template(true);
 
-    tray.on_menu_event(|app, event| match event.id().as_ref() {
+    tray.on_tray_icon_event(|tray, event| {
+        if matches!(
+            event,
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            }
+        ) {
+            show_main_window(tray.app_handle());
+        }
+    })
+    .on_menu_event(|app, event| match event.id().as_ref() {
         TRAY_OPEN_MENU_ID => show_main_window(app),
         TRAY_NEW_SESSION_MENU_ID => queue_desktop_action(app, DesktopAction::NewSession),
         TRAY_SETTINGS_MENU_ID => queue_desktop_action(app, DesktopAction::OpenSettings),
