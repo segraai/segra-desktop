@@ -653,6 +653,8 @@ export type HubCommandName =
 	| "session.send_input"
 	| "run.enqueue"
 	| "run.list"
+	| "run.active_turn"
+	| "run.abort_if_current"
 	| "run.abort"
 	| "run.proceed_while_running"
 	| "hub.drain"

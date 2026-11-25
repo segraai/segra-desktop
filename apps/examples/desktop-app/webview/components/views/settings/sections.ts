@@ -17,6 +17,7 @@ const ALL_SETTINGS_SECTIONS = [
 	"Schedules",
 	"Import",
 	"Remote",
+	"Paired devices",
 	"About",
 ] as const;
 

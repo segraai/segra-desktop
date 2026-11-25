@@ -27,6 +27,7 @@ import {
 	initializeSessionManager,
 } from "./context";
 import { startLocalModels, stopLocalModels } from "./local-models-commands";
+import { mobileCompanion } from "./mobile-companion";
 import { createDesktopObservability } from "./observability";
 import { resolveWorkspaceRoot } from "./paths";
 import { startServer } from "./server";
@@ -121,6 +122,7 @@ async function main(desktopCliPath?: string) {
 			return;
 		}
 		shuttingDown = true;
+		mobileCompanion(ctx).close();
 		observability.logger.log("Desktop sidecar shutting down", { reason });
 		await withTimeout(
 			(async () => {
@@ -172,6 +174,7 @@ async function main(desktopCliPath?: string) {
 	});
 
 	const { port, approvalToken } = startServer(ctx, SIDECAR_PORT, shutdown);
+	mobileCompanion(ctx).start();
 	// Built-in local models: the loopback endpoint the hub calls. Best-effort,
 	// so a taken port or a missing engine never blocks the app.
 	startLocalModels(ctx).catch((error) => {

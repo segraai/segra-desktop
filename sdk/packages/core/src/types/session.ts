@@ -10,6 +10,7 @@ import type { SessionSource, SessionStatus } from "./common";
 import type { CoreAgentMode, CoreSessionConfig } from "./config";
 
 export type ActiveSession = {
+	activeTurnId?: string;
 	sessionId: string;
 	config: CoreSessionConfig;
 	sessionMetadata?: Record<string, unknown>;

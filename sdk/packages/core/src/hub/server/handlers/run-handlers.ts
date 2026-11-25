@@ -341,6 +341,16 @@ export async function handleRunAbort(
 	envelope: HubCommandEnvelope,
 ): Promise<HubReplyEnvelope> {
 	const sessionId = extractSessionId(envelope);
+	if (envelope.command === "run.abort_if_current") {
+		const runId = envelope.payload?.runId;
+		if (
+			typeof runId !== "string" ||
+			!runId ||
+			ctx.sessionHost.getActiveTurnId?.(sessionId) !== runId
+		) {
+			return errorReply(envelope, "stale_run", "The active run has changed.");
+		}
+	}
 	const reason =
 		typeof envelope.payload?.reason === "string"
 			? envelope.payload.reason

@@ -385,6 +385,8 @@ export interface RuntimeHost {
 	startSession(input: StartSessionInput): Promise<StartSessionResult>;
 	runTurn(input: SendSessionInput): Promise<AgentResult | undefined>;
 	restoreSession(input: RestoreSessionInput): Promise<RestoreSessionResult>;
+	/** Opaque identity of the turn currently executing, for conditional cancellation. */
+	getActiveTurnId?(sessionId: string): string | undefined;
 	abort(sessionId: string, reason?: unknown): Promise<void>;
 	stopSession(sessionId: string): Promise<void>;
 	dispose(reason?: string): Promise<void>;

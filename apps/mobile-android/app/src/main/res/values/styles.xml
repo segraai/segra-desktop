@@ -1,0 +1,10 @@
+<resources>
+    <style name="SegraTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#74d1c1</item>
+        <item name="android:windowBackground">#131619</item>
+        <item name="android:statusBarColor">#131619</item>
+        <item name="android:navigationBarColor">#131619</item>
+        <item name="android:windowLightStatusBar">false</item>
+    </style>
+</resources>

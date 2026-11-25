@@ -340,4 +340,50 @@ describe("run handlers", () => {
 		});
 		expect(abort).toHaveBeenCalledWith("session-1", "user cancelled");
 	});
+
+	describe("run.abort_if_current", () => {
+		const abortIfCurrent = (runId?: string) => ({
+			version: "v1" as const,
+			command: "run.abort_if_current" as const,
+			requestId: "req-abort",
+			clientId: "client-1",
+			sessionId: "session-1",
+			payload: { sessionId: "session-1", runId },
+		});
+
+		it("aborts when the run id matches the active turn", async () => {
+			const abort = vi.fn().mockResolvedValue(undefined);
+			const ctx = createContext({
+				abort,
+				getActiveTurnId: vi.fn().mockReturnValue("turn_1"),
+			});
+			await expect(
+				handleRunAbort(ctx, abortIfCurrent("turn_1")),
+			).resolves.toMatchObject({ ok: true, payload: { applied: true } });
+			expect(abort).toHaveBeenCalledTimes(1);
+		});
+
+		it.each([
+			["turn_old"],
+			[undefined],
+		])("returns stale_run without aborting for run id %s", async (runId) => {
+			const abort = vi.fn().mockResolvedValue(undefined);
+			const ctx = createContext({
+				abort,
+				getActiveTurnId: vi.fn().mockReturnValue("turn_2"),
+			});
+			await expect(
+				handleRunAbort(ctx, abortIfCurrent(runId)),
+			).resolves.toMatchObject({ ok: false, error: { code: "stale_run" } });
+			expect(abort).not.toHaveBeenCalled();
+		});
+
+		it("returns stale_run when no turn is active", async () => {
+			const abort = vi.fn();
+			const ctx = createContext({ abort });
+			const reply = await handleRunAbort(ctx, abortIfCurrent("turn_1"));
+			expect(reply).toMatchObject({ ok: false, error: { code: "stale_run" } });
+			expect(abort).not.toHaveBeenCalled();
+		});
+	});
 });

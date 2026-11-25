@@ -151,6 +151,7 @@ import {
 	runCancellableMcpOAuthAuthorization,
 	shouldRestoreEnabledStateAfterOAuthCancellation,
 } from "./mcp-oauth";
+import { mobileCompanion } from "./mobile-companion";
 import {
 	cancelProviderOAuthLogin,
 	runCancellableProviderOAuthLogin,
@@ -1896,6 +1897,14 @@ export async function handleCommand(
 	args?: Record<string, unknown>,
 	options?: { connection?: SidecarWebSocketClient },
 ): Promise<unknown> {
+	if (command.startsWith("mobile_")) {
+		if (!options?.connection?.data?.canApproveTools) {
+			throw new Error(
+				"Managing paired phones requires a trusted desktop connection.",
+			);
+		}
+		return mobileCompanion(ctx).manage(command, args ?? {});
+	}
 	const explicitEnvironment = requestedEnvironmentId(args);
 	if (explicitEnvironment) {
 		ctx = getEnvironmentContext(ctx, explicitEnvironment);

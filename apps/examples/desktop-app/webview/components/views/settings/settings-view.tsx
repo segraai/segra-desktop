@@ -86,6 +86,7 @@ import {
 	ProviderDetailContent,
 	ProviderListContent,
 } from "./provider-list-view";
+import { PairedDevicesContent } from "./paired-devices-view";
 import { RemoteEnvironmentsContent } from "./remote-environments-view";
 import { RoutineSchedulesContent } from "./routine-view";
 import { isSectionAvailableInMode, type SettingsSection } from "./sections";
@@ -655,6 +656,8 @@ export function SettingsView({
 			<ImportContent />
 		) : activeNav === "Remote" ? (
 			<RemoteEnvironmentsContent />
+		) : activeNav === "Paired devices" ? (
+			<PairedDevicesContent />
 		) : activeNav === "About" ? (
 			<AboutContent onOpenConnectors={() => onNavigateSection("Customize")} />
 		) : activeNav === "General" ? (

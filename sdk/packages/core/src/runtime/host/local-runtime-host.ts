@@ -1221,6 +1221,10 @@ export class LocalRuntimeHost implements RuntimeHost {
 		return usage || aggregateUsage ? { usage, aggregateUsage } : undefined;
 	}
 
+	getActiveTurnId(sessionId: string): string | undefined {
+		return this.sessions.get(sessionId)?.activeTurnId;
+	}
+
 	async abort(sessionId: string, reason?: unknown): Promise<void> {
 		const session = this.sessions.get(sessionId);
 		if (!session) return;
@@ -1834,6 +1838,8 @@ export class LocalRuntimeHost implements RuntimeHost {
 		await this.refreshActiveSessionGitMetadata(session);
 		await this.syncOAuthCredentials(session);
 		await this.markTurnRunning(session);
+		const turnId = createSessionId("turn_");
+		session.activeTurnId = turnId;
 
 		try {
 			let result = await this.executeAgentTurn(
@@ -1855,6 +1861,7 @@ export class LocalRuntimeHost implements RuntimeHost {
 
 			return result;
 		} finally {
+			if (session.activeTurnId === turnId) session.activeTurnId = undefined;
 			await this.refreshActiveSessionGitMetadata(session);
 		}
 	}

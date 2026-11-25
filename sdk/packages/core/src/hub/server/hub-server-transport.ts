@@ -73,6 +73,7 @@ import { handleConnectorCommand } from "./handlers/connector-handlers";
 import {
 	buildHubEvent,
 	errorReply,
+	extractSessionId,
 	type HubTransportContext,
 	okReply,
 	type PendingApproval,
@@ -928,6 +929,13 @@ export class HubServerTransport implements NativeHubTransport {
 				return okReply(envelope, { plugins: this.plugins.list() });
 			case "plugins.reload":
 				return await this.handlePluginsReload(envelope);
+			case "run.active_turn":
+				return okReply(envelope, {
+					runId:
+						this.sessionHost.getActiveTurnId?.(extractSessionId(envelope)) ??
+						null,
+				});
+			case "run.abort_if_current":
 			case "run.abort":
 				return await handleRunAbort(this.ctx, envelope);
 			case "run.proceed_while_running":
