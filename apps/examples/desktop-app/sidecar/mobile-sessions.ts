@@ -1,7 +1,10 @@
 import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { hostname } from "node:os";
 import { dirname, join } from "node:path";
-import { resolveClineDataDir } from "@cline/shared/storage";
+import {
+	isChatWorkspacePath,
+	resolveClineDataDir,
+} from "@cline/shared/storage";
 import {
 	broadcastEvent,
 	findSessionRuntimeBinding,
@@ -145,6 +148,30 @@ function statusOf(ctx: SidecarContext, s: Json): string {
 	return live ? "idle" : "completed";
 }
 
+let accountCache: { at: number; value: Json | null } | undefined;
+
+// Only credits and status ever reach the phone; null when signed out or unreachable.
+async function phoneAccount(): Promise<Json | null> {
+	if (accountCache && Date.now() - accountCache.at < 30_000)
+		return accountCache.value;
+	let value: Json | null = null;
+	try {
+		const { fetchSegraAccount } = await import("./segra-account");
+		const a = (await fetchSegraAccount()).account as Json | null;
+		const status = a?.status;
+		if (
+			typeof a?.credits === "number" &&
+			Number.isFinite(a.credits) &&
+			(status === "ok" || status === "setting_up" || status === "empty")
+		)
+			value = { credits: a.credits, status };
+	} catch {
+		// account stays null
+	}
+	accountCache = { at: Date.now(), value };
+	return value;
+}
+
 export async function handleMobileSessionRequest(
 	ctx: SidecarContext,
 	action: Action,
@@ -164,12 +191,19 @@ export async function handleMobileSessionRequest(
 				return {
 					id: String(s.sessionId),
 					title: String(meta.title || s.prompt || "Untitled").slice(0, 200),
-					workspace: dir.split(/[\\/]/).filter(Boolean).pop() ?? "",
+					workspace: isChatWorkspacePath(dir)
+						? "Chat"
+						: (dir.split(/[\\/]/).filter(Boolean).pop() ?? ""),
 					status: statusOf(ctx, s),
 					updatedAt: iso(s.endedAt ?? s.startedAt),
+					lastActivityAt: iso(s.lastActivityAt || s.endedAt || s.startedAt),
 				};
 			});
-		return { desktop: { name: hostname() }, sessions };
+		return {
+			desktop: { name: hostname() },
+			account: await phoneAccount(),
+			sessions,
+		};
 	}
 
 	const sessionId = str(body, "sessionId");

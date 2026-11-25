@@ -176,6 +176,7 @@ import {
 	SavePickerUnavailableError,
 	uniqueSavePath,
 } from "./save-file-picker";
+import { fetchSegraAccount } from "./segra-account";
 import { listSessionAgents } from "./session-data/agents";
 import { readSessionHooks } from "./session-data/artifacts";
 import {
@@ -2814,25 +2815,7 @@ export async function handleCommand(
 	// Account. Signed out or unreachable is a normal state: return null instead
 	// of throwing. `signedIn` tells the two apart.
 	if (command === "segra_account") {
-		const manager = new ProviderSettingsManager();
-		const settings = manager.getProviderSettings("segra");
-		const apiKey = getPersistedProviderApiKey("segra", settings);
-		if (!apiKey) return { account: null, signedIn: false };
-		try {
-			const response = await fetch(
-				`${resolveSegraBaseUrl(settings?.baseUrl)}/me`,
-				{
-					headers: { authorization: `Bearer ${apiKey}` },
-					signal: AbortSignal.timeout(10_000),
-				},
-			);
-			if (!response.ok) return { account: null, signedIn: true };
-			// Free Pro credits are requested on the Segra website, at the API's origin.
-			const proUrl = `${new URL(resolveSegraBaseUrl(settings?.baseUrl)).origin}/pro`;
-			return { account: await response.json(), proUrl, signedIn: true };
-		} catch {
-			return { account: null, signedIn: true };
-		}
+		return fetchSegraAccount();
 	}
 
 	// Segra's model list with the signed-in user's access (which models are

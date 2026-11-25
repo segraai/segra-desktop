@@ -8,18 +8,22 @@ import type { SidecarContext } from "./types";
 const command = vi.hoisted(() => vi.fn());
 const resolveQ = vi.hoisted(() => vi.fn());
 const send = vi.hoisted(() => vi.fn());
+const account = vi.hoisted(() => vi.fn());
+const rows = vi.hoisted(() => ({ list: [] as Record<string, unknown>[] }));
 
 vi.mock("./context", () => ({
 	broadcastEvent: vi.fn(),
 	findSessionRuntimeBinding: async () => ({ hubClient: { command } }),
 	resolveSidecarAskQuestion: resolveQ,
 }));
+vi.mock("./segra-account", () => ({ fetchSegraAccount: account }));
 vi.mock("./chat-session", () => ({ handleChatSessionCommand: send }));
 vi.mock("./session-data/messages", () => ({
 	readSessionMessages: async () => [],
 }));
 vi.mock("./session-data/discovery", () => ({
 	discoverChatSessions: () => [
+		...rows.list,
 		{
 			sessionId: "s1",
 			status: "completed",
@@ -46,6 +50,9 @@ function ctx(): SidecarContext {
 let file: string;
 beforeEach(() => {
 	command.mockReset();
+	rows.list = [];
+	account.mockReset().mockResolvedValue({ account: null, signedIn: false });
+	vi.useRealTimers();
 	send.mockReset().mockResolvedValue(undefined);
 	resolveQ.mockReset();
 	file = join(mkdtempSync(join(tmpdir(), "mobile-")), "ops.json");
@@ -58,6 +65,48 @@ describe("mobile sessions", () => {
 		const r = (await handle(ctx(), "sessions", {}, "d", file)) as any;
 		expect(r.sessions).toHaveLength(1);
 		expect(r.sessions[0].workspace).toBe("proj");
+		expect(JSON.stringify(r)).not.toContain("/home/me");
+	});
+
+	it("sends only credits and status, cached for 30s", async () => {
+		vi.useFakeTimers({ toFake: ["Date"] });
+		vi.setSystemTime(4e12);
+		account.mockResolvedValue({
+			account: { credits: 7, status: "ok", userId: "u-secret", tier: "pro" },
+			proUrl: "https://x/pro",
+			signedIn: true,
+		});
+		const r = (await handle(ctx(), "sessions", {}, "d", file)) as any;
+		expect(r.account).toEqual({ credits: 7, status: "ok" });
+		expect(JSON.stringify(r)).not.toMatch(/u-secret|tier|proUrl/);
+		await handle(ctx(), "sessions", {}, "d", file);
+		expect(account).toHaveBeenCalledTimes(1);
+		vi.setSystemTime(4e12 + 31_000);
+		account.mockResolvedValue({ account: { credits: "x", status: "ok" } });
+		const bad = (await handle(ctx(), "sessions", {}, "d", file)) as any;
+		expect(bad.account).toBeNull();
+		expect(account).toHaveBeenCalledTimes(2);
+		vi.setSystemTime(4e12 + 62_000);
+		account.mockRejectedValue(new Error("down"));
+		expect(
+			((await handle(ctx(), "sessions", {}, "d", file)) as any).account,
+		).toBeNull();
+	});
+
+	it("reports lastActivityAt and labels chat workspaces", async () => {
+		rows.list = [
+			{
+				sessionId: "c1",
+				status: "completed",
+				workspaceRoot: "/home/me/.cline/data/workspaces/chat",
+				lastActivityAt: "1800000000000",
+				startedAt: "1700000000000",
+			},
+		];
+		const r = (await handle(ctx(), "sessions", {}, "d", file)) as any;
+		expect(r.sessions[0].workspace).toBe("Chat");
+		expect(r.sessions[0].lastActivityAt).toBe(new Date(1.8e12).toISOString());
+		expect(r.sessions[1].lastActivityAt).toBe(new Date(1.7e12).toISOString());
 		expect(JSON.stringify(r)).not.toContain("/home/me");
 	});
 

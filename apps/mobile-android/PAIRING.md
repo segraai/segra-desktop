@@ -19,7 +19,7 @@ export SEGRA_ANDROID_KEYSTORE=~/.segra/segra-mobile.jks
 read -rs -p "Keystore password: " SEGRA_ANDROID_KEYSTORE_PASSWORD; echo; export SEGRA_ANDROID_KEYSTORE_PASSWORD
 export SEGRA_ANDROID_KEY_ALIAS=segra-mobile
 read -rs -p "Key password: " SEGRA_ANDROID_KEY_PASSWORD; echo; export SEGRA_ANDROID_KEY_PASSWORD
-scripts/release-apk.sh
+apps/mobile-android/scripts/release-apk.sh   # run from the repo root
 ```
 
 ## Desktop: pair a phone

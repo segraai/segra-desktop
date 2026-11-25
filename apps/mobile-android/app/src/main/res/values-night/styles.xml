@@ -1,0 +1,5 @@
+<resources>
+    <style name="SegraTheme" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#0B0E10</item>
+    </style>
+</resources>
