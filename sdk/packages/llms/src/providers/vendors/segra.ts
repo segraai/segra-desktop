@@ -38,6 +38,66 @@ export const SEGRA_DEFAULT_BASE_URL =
 		: undefined) || "https://web.segra.ai/api/app/v1";
 
 const SESSION_RENEW_MARGIN_MS = 60_000;
+const REBALANCE_POLL_MS = 10_000;
+const REBALANCE_RESEND_MS = 30_000;
+const REBALANCE_MAX_WAIT_MS = 10 * 60_000;
+
+/**
+ * The 0G provider's "insufficient balance" rejection. Keep in sync with
+ * `isProviderBalanceFailure` in the desktop app's webview
+ * (hooks/chat-session/helpers.ts), which can't import from this package.
+ */
+export function isProviderBalanceFailure(description: string): boolean {
+	return (
+		/insufficient balance/i.test(description) &&
+		/locked balance|0g-compute-cli|transfer-fund|\b0G\b/i.test(description)
+	);
+}
+
+const sleep = (ms: number, signal?: AbortSignal) =>
+	new Promise<void>((resolve) => {
+		const done = () => {
+			clearTimeout(timer);
+			signal?.removeEventListener("abort", done);
+			resolve();
+		};
+		const timer = setTimeout(done, ms);
+		signal?.addEventListener("abort", done, { once: true });
+	});
+
+/**
+ * Waits for the Segra server to move credits to the model in use. Polls `/me`
+ * every 10 s: true when a resend is worth trying (not rebalancing, credits
+ * left, at most one try per 30 s since `lastTry`); false when truly out of
+ * credits, past `deadline`, or when the request is aborted.
+ */
+async function waitForRebalance(
+	baseFetch: typeof fetch,
+	baseUrl: string,
+	apiKey: string,
+	signal: AbortSignal,
+	lastTry: number,
+	deadline: number,
+): Promise<boolean> {
+	for (;;) {
+		const me = (await baseFetch(`${baseUrl}/me`, {
+			headers: { authorization: `Bearer ${apiKey}` },
+			signal,
+		})
+			.then((r) => (r.ok ? r.json() : null))
+			.catch(() => null)) as {
+			credits?: number;
+			rebalancing?: boolean;
+		} | null;
+		if (signal.aborted) return false;
+		if (me && typeof me.credits === "number" && !me.rebalancing) {
+			if (me.credits <= 0) return false;
+			if (Date.now() - lastTry >= REBALANCE_RESEND_MS) return true;
+		}
+		if (Date.now() >= deadline) return false;
+		await sleep(REBALANCE_POLL_MS, signal);
+	}
+}
 
 interface SegraSession {
 	provider: string;
@@ -273,7 +333,11 @@ export async function checkSegraProvider(input: {
 export function createSegraFetch(
 	baseFetch: typeof fetch,
 	configuredBaseUrl: string | undefined,
-	options: { verifyQuote?: QuoteVerifier } = {},
+	options: {
+		verifyQuote?: QuoteVerifier;
+		/** Called with true while a request waits for credits to be moved to its model, false after. */
+		onStatus?: (status: { rebalancing: boolean }) => void;
+	} = {},
 ): typeof fetch {
 	const baseUrl = trimTrailingSlashes(
 		configuredBaseUrl?.trim() || SEGRA_DEFAULT_BASE_URL,
@@ -355,6 +419,44 @@ export function createSegraFetch(
 				return errorResponse(error.status, error.message);
 			}
 			throw error;
+		}
+
+		// The model ran dry: the server is moving credits to it, so wait and resend
+		// (the rejection comes before any output) instead of failing the run.
+		const isBalanceFailure = async (r: Response) =>
+			!r.ok && isProviderBalanceFailure(await r.clone().text().catch(() => ""));
+		if (await isBalanceFailure(sent.response)) {
+			const original = sent.response;
+			const deadline = Date.now() + REBALANCE_MAX_WAIT_MS;
+			options.onStatus?.({ rebalancing: true });
+			try {
+				for (;;) {
+					const lastTry = Date.now();
+					if (
+						!(await waitForRebalance(
+							baseFetch,
+							baseUrl,
+							apiKey,
+							request.signal,
+							lastTry,
+							deadline,
+						))
+					) {
+						return original;
+					}
+					try {
+						sent = await send(true);
+					} catch (error) {
+						if (error instanceof SegraSessionError) {
+							return errorResponse(error.status, error.message);
+						}
+						throw error;
+					}
+					if (!(await isBalanceFailure(sent.response))) break;
+				}
+			} finally {
+				options.onStatus?.({ rebalancing: false });
+			}
 		}
 
 		const { session, response, sentBody, signer } = sent;

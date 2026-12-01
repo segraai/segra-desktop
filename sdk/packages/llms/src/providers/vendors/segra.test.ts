@@ -1,5 +1,5 @@
-import { beforeEach, describe, expect, it, vi } from "vitest";
-import { createSegraFetch } from "./segra";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { createSegraFetch, isProviderBalanceFailure } from "./segra";
 import { getSegraAttestation } from "./segra-attest";
 
 // The provider check (0G registration + hardware quote) has its own tests in
@@ -208,5 +208,103 @@ describe("createSegraFetch", () => {
 		const response = await chat(segraFetch, "glm-5", "");
 		expect(response.status).toBe(401);
 		expect(server.calls).toHaveLength(0);
+	});
+});
+
+const BALANCE_ERROR =
+	"insufficient balance: your locked balance is 2.01 0G, but the required minimum is 2.07 0G. Please add more funds with: 0g-compute-cli transfer-fund --provider 0x1 --amount";
+
+describe("isProviderBalanceFailure", () => {
+	it("matches the provider's balance rejection only", () => {
+		expect(isProviderBalanceFailure(BALANCE_ERROR)).toBe(true);
+		expect(isProviderBalanceFailure("insufficient balance in wallet")).toBe(
+			false,
+		);
+		expect(isProviderBalanceFailure("unauthorized")).toBe(false);
+	});
+});
+
+describe("createSegraFetch when the model runs dry", () => {
+	// Provider answers with the balance error `rejects` times, then succeeds;
+	// /me answers from `me` (the last entry repeats).
+	function dryServer(rejects: number, me: object[]) {
+		let left = rejects;
+		let providerCalls = 0;
+		let meCalls = 0;
+		const fetchImpl = vi.fn(
+			async (input: RequestInfo | URL, init?: RequestInit) => {
+				const url = String(input);
+				if (url === `${BASE}/session`)
+					return Response.json({
+						provider: "0xprovider",
+						endpoint: "https://provider.test/v1/proxy",
+						model: "m",
+						token: "t",
+						expiresAt: Date.now() + 15 * 60_000,
+					});
+				if (url === `${BASE}/me`)
+					return Response.json(me[Math.min(meCalls++, me.length - 1)]);
+				if (url === `${BASE}/usage`) return new Response(null, { status: 204 });
+				if (url.includes("/signature/"))
+					return Response.json({ text: "a:b", signature: "0x00" });
+				if (url.startsWith("https://provider.test/")) {
+					providerCalls += 1;
+					if (left-- > 0) return new Response(BALANCE_ERROR, { status: 400 });
+					return sse([{ choices: [{ delta: { content: "hi" } }] }]);
+				}
+				void init;
+				return new Response("not found", { status: 404 });
+			},
+		);
+		return { fetchImpl, providerCalls: () => providerCalls };
+	}
+
+	beforeEach(() => {
+		vi.useFakeTimers();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("waits while rebalancing, then resends once and succeeds", async () => {
+		const server = dryServer(1, [
+			{ credits: 5, rebalancing: true },
+			{ credits: 5, rebalancing: true },
+			{ credits: 5, rebalancing: false },
+		]);
+		const status: boolean[] = [];
+		const segraFetch = createSegraFetch(server.fetchImpl as never, BASE, {
+			onStatus: (s) => status.push(s.rebalancing),
+		});
+		const pending = chat(segraFetch, "m", "sk-segra-dry1");
+		await vi.advanceTimersByTimeAsync(40_000);
+		const response = await pending;
+		expect(response.status).toBe(200);
+		expect(await response.text()).toContain('"hi"');
+		expect(server.providerCalls()).toBe(2);
+		expect(status).toEqual([true, false]);
+	});
+
+	it("throws the original error when truly out of credits", async () => {
+		const server = dryServer(5, [{ credits: 0, rebalancing: false }]);
+		const status: boolean[] = [];
+		const segraFetch = createSegraFetch(server.fetchImpl as never, BASE, {
+			onStatus: (s) => status.push(s.rebalancing),
+		});
+		const response = await chat(segraFetch, "m", "sk-segra-dry2");
+		expect(response.status).toBe(400);
+		expect(await response.text()).toBe(BALANCE_ERROR);
+		expect(server.providerCalls()).toBe(1);
+		expect(status).toEqual([true, false]);
+	});
+
+	it("gives up with the original error after 10 minutes", async () => {
+		const server = dryServer(99, [{ credits: 5, rebalancing: true }]);
+		const segraFetch = createSegraFetch(server.fetchImpl as never, BASE);
+		const pending = chat(segraFetch, "m", "sk-segra-dry3");
+		await vi.advanceTimersByTimeAsync(10 * 60_000 + 20_000);
+		const response = await pending;
+		expect(await response.text()).toBe(BALANCE_ERROR);
+		expect(server.providerCalls()).toBe(1);
 	});
 });

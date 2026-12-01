@@ -50,6 +50,7 @@ import {
 	ToolApprovalPanel,
 	type ToolApprovalRequestItem,
 } from "./messages/tool-approval-panel";
+import { WorkingExtraHardBanner } from "@/components/segra-balance";
 import { ToolMessageBlock } from "./messages/tool-message-block";
 import { buildToolPresentation } from "./messages/tool-summaries";
 import { WorkBlock } from "./messages/work-block";
@@ -830,6 +831,15 @@ function ChatMessagesImpl({
 											{startingLabel ?? activityLabel ?? "Thinking..."}
 										</span>
 									</MessageScrollerItem>
+								) : null}
+								{status === "starting" || status === "running" ? (
+									<WorkingExtraHardBanner
+										wrap={(banner) => (
+											<MessageScrollerItem messageId="working-extra-hard">
+												{banner}
+											</MessageScrollerItem>
+										)}
+									/>
 								) : null}
 								{pendingToolApprovals.length > 0 ? (
 									<MessageScrollerItem messageId="tool-approvals">

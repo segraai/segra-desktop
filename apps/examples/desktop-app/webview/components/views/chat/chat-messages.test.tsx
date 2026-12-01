@@ -2924,6 +2924,18 @@ describe("ChatMessages out of credits", () => {
 		expect(labels).toContain("Get credits");
 	});
 
+	it("treats a rebalancing account as getting credits ready", async () => {
+		mockAccount({
+			...base,
+			tier: "paid",
+			credits: 0,
+			status: "empty",
+			rebalancing: true,
+		});
+		await renderMessages([failure], { error: null, status: "failed" });
+		expect(container.textContent).toContain("Getting your credits ready");
+	});
+
 	it("offers Top up credits to an empty paid account", async () => {
 		mockAccount({ ...base, tier: "paid", credits: 0, status: "empty" });
 		await renderMessages([failure], { error: null, status: "failed" });

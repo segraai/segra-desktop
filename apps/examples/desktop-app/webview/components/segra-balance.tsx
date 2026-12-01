@@ -1,6 +1,7 @@
 "use client";
 
 import { RotateCw } from "lucide-react";
+import type { ReactNode } from "react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { desktopClient, openExternalUrl } from "@/lib/desktop-client";
 import { openSettingsSection } from "@/lib/privacy";
@@ -15,6 +16,8 @@ export type SegraAccount = {
 	tier?: "free" | "paid";
 	credits: number;
 	status: "ok" | "setting_up" | "empty";
+	/** The server is moving credits to the model in use (about 1-3 minutes). */
+	rebalancing?: boolean;
 	/** Present only for accounts enabled for Segra's document OCR model. */
 	ocr?: {
 		model: string;
@@ -24,6 +27,8 @@ export type SegraAccount = {
 };
 
 const REFRESH_MS = 30_000;
+// While a chat runs, credits move between models in the background.
+const RUNNING_REFRESH_MS = 10_000;
 const AFTER_TURN_MS = 3_000;
 
 export const PRICING_NOTE =
@@ -50,7 +55,11 @@ export type SegraAccountState = {
 };
 
 /** The signed-in Segra account, kept fresh while the app is open. */
-export function useSegraAccount(): SegraAccountState {
+export function useSegraAccount(
+	options: { running?: boolean } = {},
+): SegraAccountState {
+	const [sessionRunning, setSessionRunning] = useState(false);
+	const fast = sessionRunning || Boolean(options.running);
 	const [account, setAccount] = useState<SegraAccount | null>(null);
 	const [proUrl, setProUrl] = useState<string | null>(null);
 	const [signedIn, setSignedIn] = useState<boolean | null>(null);
@@ -76,7 +85,6 @@ export function useSegraAccount(): SegraAccountState {
 				})
 				.catch(() => undefined);
 		loadRef.current = load;
-		const timer = window.setInterval(load, REFRESH_MS);
 		window.addEventListener("focus", load);
 		const unsubscribers = [
 			// Loads once the sidecar connection is up (and again after a reconnect).
@@ -88,6 +96,7 @@ export function useSegraAccount(): SegraAccountState {
 			// A turn finished: usage is reported just after the response ends.
 			desktopClient.subscribe("chat_session_status", (payload) => {
 				const status = (payload as { status?: unknown } | null)?.status;
+				setSessionRunning(status === "running" || status === "starting");
 				if (status !== "running" && status !== "starting") {
 					window.setTimeout(load, AFTER_TURN_MS);
 				}
@@ -95,14 +104,44 @@ export function useSegraAccount(): SegraAccountState {
 		];
 		return () => {
 			cancelled = true;
-			window.clearInterval(timer);
 			window.removeEventListener("focus", load);
 			for (const unsubscribe of unsubscribers) unsubscribe();
 		};
 	}, []);
 
+	useEffect(() => {
+		const timer = window.setInterval(
+			() => void loadRef.current(),
+			fast ? RUNNING_REFRESH_MS : REFRESH_MS,
+		);
+		return () => window.clearInterval(timer);
+	}, [fast]);
+
 	const refresh = useCallback(() => loadRef.current(), []);
 	return { account, proUrl, signedIn, refresh };
+}
+
+/**
+ * Shown in a running chat while the server moves credits to the model in use
+ * (the Segra provider is waiting and will resend the request by itself).
+ */
+export function WorkingExtraHardBanner({
+	wrap = (node) => node,
+}: {
+	/** Wraps the banner only when it shows (e.g. in a scroller row). */
+	wrap?: (banner: ReactNode) => ReactNode;
+}) {
+	const { account } = useSegraAccount({ running: true });
+	if (!account?.rebalancing) return null;
+	return wrap(
+		<div
+			className="flex items-center gap-2 rounded-md border border-primary/40 bg-primary/10 px-3 py-2 text-sm font-medium text-primary"
+			role="status"
+		>
+			<RotateCw className="size-4 animate-spin" />
+			Working extra hard…
+		</div>,
+	);
 }
 
 /** Reloads the balance, spinning until the answer is in. */

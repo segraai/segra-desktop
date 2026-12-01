@@ -18,7 +18,8 @@ export function OutOfCreditsNotice({
 }) {
 	const { account, proUrl } = useSegraAccount();
 	const empty = account
-		? account.credits <= 0 || account.status === "empty"
+		? !account.rebalancing &&
+			(account.credits <= 0 || account.status === "empty")
 		: true;
 	// Credits exist: the provider account is still being funded, so retry once.
 	const preparing = !empty;

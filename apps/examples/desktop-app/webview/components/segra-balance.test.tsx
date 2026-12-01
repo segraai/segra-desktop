@@ -3,16 +3,20 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { SegraBalance } from "./segra-balance";
+import { SegraBalance, WorkingExtraHardBanner } from "./segra-balance";
 
-const { invoke, openExternalUrl } = vi.hoisted(() => ({
+const { invoke, openExternalUrl, handlers } = vi.hoisted(() => ({
 	invoke: vi.fn(),
 	openExternalUrl: vi.fn(),
+	handlers: new Map<string, (payload: unknown) => void>(),
 }));
 vi.mock("@/lib/desktop-client", () => ({
 	desktopClient: {
 		invoke,
-		subscribe: vi.fn(() => () => {}),
+		subscribe: vi.fn((name: string, handler: (payload: unknown) => void) => {
+			handlers.set(name, handler);
+			return () => {};
+		}),
 		subscribeTransportState: vi.fn((listener: (state: string) => void) => {
 			listener("connected");
 			return () => {};
@@ -116,5 +120,35 @@ describe("SegraBalance", () => {
 			creditBalanceUsd: 5,
 		} as never);
 		expect(container.textContent).toBe("");
+	});
+
+	it("polls every 30 s, and every 10 s while a chat session runs", async () => {
+		vi.useFakeTimers();
+		try {
+			await renderWith({ userId: "u", credits: 5, status: "ok" });
+			invoke.mockClear();
+			await act(async () => vi.advanceTimersByTimeAsync(30_000));
+			expect(invoke).toHaveBeenCalledTimes(1);
+
+			await act(async () =>
+				handlers.get("chat_session_status")?.({ status: "running" }),
+			);
+			invoke.mockClear();
+			await act(async () => vi.advanceTimersByTimeAsync(30_000));
+			expect(invoke).toHaveBeenCalledTimes(3);
+		} finally {
+			vi.useRealTimers();
+		}
+	});
+
+	it("shows Working extra hard while the account is rebalancing", async () => {
+		invoke.mockResolvedValue({
+			account: { userId: "u", credits: 5, status: "ok", rebalancing: true },
+		});
+		await act(async () => {
+			root.render(<WorkingExtraHardBanner />);
+		});
+		await act(async () => {});
+		expect(container.textContent).toContain("Working extra hard");
 	});
 });
