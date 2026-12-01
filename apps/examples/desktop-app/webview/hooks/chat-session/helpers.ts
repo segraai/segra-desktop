@@ -298,12 +298,23 @@ export function resolveCredentialFailureHint(
 }
 
 export type SegraBillingFailure = {
-	kind: "pro" | "waitlist" | "setting_up";
+	kind: "pro" | "waitlist" | "setting_up" | "out_of_credits";
 	/** The button label, or null when the message itself says what to do. */
 	label: string | null;
 	/** Where the button goes: the link the Segra server put in the message. */
 	url: string | null;
 };
+
+/** What a provider's "insufficient balance" rejection is shown as. */
+export const OUT_OF_CREDITS_MESSAGE = "You're out of credits for this model.";
+
+/** The 0G provider's raw "insufficient balance" rejection (never shown). */
+export function isProviderBalanceFailure(description: string): boolean {
+	return (
+		/insufficient balance/i.test(description) &&
+		/locked balance|0g-compute-cli|transfer-fund|\b0G\b/i.test(description)
+	);
+}
 
 function linkAfter(description: string, pattern: RegExp): string | null {
 	const match = description.match(pattern);
@@ -320,6 +331,9 @@ function linkAfter(description: string, pattern: RegExp): string | null {
 export function segraBillingFailure(
 	description: string,
 ): SegraBillingFailure | null {
+	if (description.includes(OUT_OF_CREDITS_MESSAGE)) {
+		return { kind: "out_of_credits", label: null, url: null };
+	}
 	const pro = linkAfter(description, /(https?:\/\/\S+\/pro)(?![\w/-])/i);
 	if (pro) return { kind: "pro", label: "Try Pro", url: pro };
 	if (/priority waitlist/i.test(description)) {

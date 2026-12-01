@@ -752,6 +752,13 @@ function ChatMessagesImpl({
 														? retryPrompt?.onClick
 														: undefined
 												}
+												autoRetry={
+													message === lastErrorMessage &&
+													retryMessage &&
+													!sessionVersioningPending
+														? retryPrompt?.onClick
+														: undefined
+												}
 												onEditMessage={
 													onEditMessage ? requestEditMessage : undefined
 												}

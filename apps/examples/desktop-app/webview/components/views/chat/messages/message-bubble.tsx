@@ -34,6 +34,7 @@ import { cn } from "@/lib/utils";
 import { MemoizedMarkdown } from "../../../ui/markdown";
 import { formatChatMessageContent } from "../message-content";
 import { isSystemSteeringMessage } from "./group-messages";
+import { OutOfCreditsNotice } from "./out-of-credits-notice";
 import { MessageImageCarousel } from "./image-carousel";
 import { ImageContextMenu } from "./image-lightbox";
 import { ReasoningBlock } from "./reasoning-block";
@@ -148,6 +149,7 @@ export const MessageBubble = memo(function MessageBubble({
 	isStreaming = false,
 	onCopyMessage,
 	onRetryPrompt,
+	autoRetry,
 	onExpandImage,
 	onEditMessage,
 	editDisabled = false,
@@ -174,6 +176,8 @@ export const MessageBubble = memo(function MessageBubble({
 	runCount?: number;
 	isStreaming?: boolean;
 	onRetryPrompt?: () => Promise<void>;
+	/** Retry for the latest failed turn, when one is available (out-of-credits notice only). */
+	autoRetry?: () => Promise<void>;
 	onCopyMessage?: (messageId: string, content: string) => void | Promise<void>;
 	onExpandImage?: (image: ChatMessageImage) => void;
 	onEditMessage?: (
@@ -316,7 +320,9 @@ export const MessageBubble = memo(function MessageBubble({
 					<MessageMedia media={message.media} onExpandImage={onExpandImage} />
 				) : null}
 
-				{displayContent ? (
+				{billingFailure?.kind === "out_of_credits" ? (
+					<OutOfCreditsNotice onAutoRetry={autoRetry} />
+				) : displayContent ? (
 					<div className="min-w-0 max-w-full wrap-break-word">
 						<MemoizedMarkdown
 							content={displayContent}

@@ -1,6 +1,8 @@
 import type { ProviderAuthInfo } from "@cline/shared/browser";
 import {
 	isCredentialFailure,
+	isProviderBalanceFailure,
+	OUT_OF_CREDITS_MESSAGE,
 	resolveCredentialFailureHint,
 } from "@/hooks/chat-session/helpers";
 
@@ -14,6 +16,12 @@ export function formatRunError(
 	providerAuth?: ProviderAuthInfo,
 ): string {
 	const description = detail.trim();
+	// Never show the provider's raw wording (0G, addresses, CLI commands).
+	if (
+		isProviderBalanceFailure(description) ||
+		description === OUT_OF_CREDITS_MESSAGE
+	)
+		return OUT_OF_CREDITS_MESSAGE;
 	const guidance = resolveCredentialFailureHint(providerId, providerAuth);
 	const looksCredentialRelated =
 		!description || isCredentialFailure(description);
