@@ -144,7 +144,9 @@ function statusOf(ctx: SidecarContext, s: Json): string {
 	const live = ctx.liveSessions.get(id);
 	const status = String(live?.status ?? s.status ?? "");
 	if (live?.busy || status === "running") return "running";
-	if (status === "error" || status === "failed") return "failed";
+	// Stored "failed" is set when a session host exits (exit code 1), not a real failure; the desktop ignores it too.
+	const liveStatus = String(live?.status ?? "");
+	if (liveStatus === "error" || liveStatus === "failed") return "failed";
 	return live ? "idle" : "completed";
 }
 

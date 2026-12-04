@@ -93,6 +93,21 @@ describe("mobile sessions", () => {
 		).toBeNull();
 	});
 
+	it("does not call a stored failed session failed", async () => {
+		rows.list = [
+			{
+				sessionId: "f1",
+				status: "failed",
+				exitCode: 1,
+				cwd: "/a/b",
+				prompt: "x",
+				startedAt: "1700000000000",
+			},
+		];
+		const r = (await handle(ctx(), "sessions", {}, "d", file)) as any;
+		expect(r.sessions.find((x: any) => x.id === "f1").status).toBe("completed");
+	});
+
 	it("reports lastActivityAt and labels chat workspaces", async () => {
 		rows.list = [
 			{

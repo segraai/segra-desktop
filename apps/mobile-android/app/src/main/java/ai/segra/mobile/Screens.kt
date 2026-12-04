@@ -6,6 +6,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.ui.res.painterResource
+import com.mikepenz.markdown.compose.components.markdownComponents
+import com.mikepenz.markdown.compose.elements.MarkdownTable
 import com.mikepenz.markdown.m3.Markdown
 import com.mikepenz.markdown.m3.markdownTypography
 import androidx.compose.foundation.background
@@ -450,6 +452,8 @@ private fun Bubble(message: Msg) {
                                 h1 = head.copy(fontSize = 18.sp), h2 = head.copy(fontSize = 16.sp),
                                 h3 = head, h4 = head, h5 = head, h6 = head,
                             ),
+                            // Smaller table text so more columns fit on a phone.
+                            components = markdownComponents(table = { MarkdownTable(it.content, it.node, MaterialTheme.typography.bodySmall) }),
                         )
                     }
                 }

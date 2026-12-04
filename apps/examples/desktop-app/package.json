@@ -1,6 +1,6 @@
 {
 	"name": "@cline/code",
-	"version": "0.0.55",
+	"version": "0.0.58",
 	"private": true,
 	"scripts": {
 		"build:ui": "bun -F @cline/ui build",

@@ -200,6 +200,7 @@ import type {
 	SidecarWebSocketClient,
 } from "./types";
 import { LOCAL_ENVIRONMENT_ID } from "./types";
+import { usageStats } from "./usage-stats";
 import { pickWorkspaceDirectory } from "./workspace-picker";
 
 // Upstream Cline account providers, hidden from Segra Desktop's provider list.
@@ -2816,6 +2817,11 @@ export async function handleCommand(
 	// of throwing. `signedIn` tells the two apart.
 	if (command === "segra_account") {
 		return fetchSegraAccount();
+	}
+
+	// Local usage dashboard (Settings → Account), built from persisted chats.
+	if (command === "usage_stats") {
+		return usageStats(ctx, args?.fresh === true);
 	}
 
 	// Segra's model list with the signed-in user's access (which models are

@@ -23,7 +23,7 @@ internal fun loadDemo(model: Model): Boolean {
         it.runId = "run-1"
         it.messages = listOf(
             Msg("a", "user", "Can you check that pairing still works after the TLS change?"),
-            Msg("b", "assistant", "# Verified end-to-end (scripted real-browser test)\n\nYes. The **pinned certificate** is verified before any data is sent.\n\n- LAN route: checked first\n- Tailscale route: `100.64.0.3`\n\n```kotlin\nval pin = sha256(cert)\n```"),
+            Msg("b", "assistant", "## Summary sheet\n\n| Business | Personal | Ali | Geisy |\n|---|---|---|---|\n| Total Income | 153,504.47 | 74,958.38 (net) | 54,000 (T4 gross) |\n| Business Expenses | 16,585.30 | blank | blank |\n| Payroll | 57,056.85 | | |\n\nYes. The **pinned certificate** is verified before any data is sent.\n\n- LAN route: checked first\n- Tailscale route: `100.64.0.3`\n\n```kotlin\nval pin = sha256(cert)\n```"),
             Msg("c", "tool", "read_file PAIRING.md"),
             Msg("d", "assistant", "One thing to confirm before I continue."),
         )

@@ -11,8 +11,8 @@ android {
         applicationId = "ai.segra.mobile"
         minSdk = 26
         targetSdk = 35
-        versionCode = 5
-        versionName = "0.5"
+        versionCode = 501
+        versionName = "0.5.1"
     }
     // Release signing is only wired when SEGRA_ANDROID_KEYSTORE is set; otherwise release stays unsigned.
     val releaseKeystore = System.getenv("SEGRA_ANDROID_KEYSTORE")
@@ -52,6 +52,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-tooling-preview")
     implementation("androidx.activity:activity-compose:1.9.3")
-    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.27.0")
+    implementation("com.mikepenz:multiplatform-markdown-renderer-m3:0.30.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
 }

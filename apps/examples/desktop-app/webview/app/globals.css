@@ -13,6 +13,20 @@
 
 :root {
 	--window-title-bar-height: 3rem;
+	/* Usage chart series (Settings -> Account). */
+	--series-glm-flash: #0e9aa7;
+	--series-glm: #4f5fd1;
+	--series-deepseek: #d98a1a;
+	--series-0gm: #c8467a;
+	--series-unknown: #8a949e;
+}
+
+:root.dark {
+	--series-glm-flash: #3fc1cf;
+	--series-glm: #8d9bff;
+	--series-deepseek: #f0b24a;
+	--series-0gm: #ee7aa6;
+	--series-unknown: #97a2ad;
 }
 
 @variant max-md {
