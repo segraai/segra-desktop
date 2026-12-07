@@ -93,15 +93,8 @@ const SEGRA_MODEL_LABELS = new Map([
 	[
 		"glm-5.3-flash",
 		{
-			label: "Balanced · GLM 5.3 Flash",
-			description: "Everyday coding and debugging",
-		},
-	],
-	[
-		"glm-5.3",
-		{
-			label: "Advanced · GLM 5.3",
-			description: "Complex tasks and deeper reasoning",
+			label: "Advanced · GLM 5.3 Flash",
+			description: "Coding, debugging and deeper reasoning",
 		},
 	],
 ]);
