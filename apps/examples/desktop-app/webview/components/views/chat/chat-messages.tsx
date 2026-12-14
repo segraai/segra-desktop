@@ -12,6 +12,7 @@ import {
 import { Loader2 } from "lucide-react";
 import { memo, useCallback, useEffect, useMemo, useState } from "react";
 import { RobotDancer } from "@/components/robot-dancer";
+import { WorkingExtraHardBanner } from "@/components/segra-balance";
 import {
 	AlertDialog,
 	AlertDialogAction,
@@ -50,7 +51,6 @@ import {
 	ToolApprovalPanel,
 	type ToolApprovalRequestItem,
 } from "./messages/tool-approval-panel";
-import { WorkingExtraHardBanner } from "@/components/segra-balance";
 import { ToolMessageBlock } from "./messages/tool-message-block";
 import { buildToolPresentation } from "./messages/tool-summaries";
 import { WorkBlock } from "./messages/work-block";
@@ -100,6 +100,8 @@ type ChatMessagesProps = {
 	) => void | Promise<void>;
 	/** Opens the settings page that fixes a credential failure. */
 	onFixCredentials?: (target: "account" | "models") => void;
+	/** The selected model, which an out-of-credits notice offers to fund. */
+	modelId?: string;
 };
 
 type AskQuestionRequestItem = {
@@ -138,6 +140,7 @@ function ChatMessagesImpl({
 	retryPrompt,
 	onProceedWhileRunning,
 	onFixCredentials,
+	modelId = "default",
 }: ChatMessagesProps) {
 	const hasMessages = messages.length > 0;
 	// Scanned from the tail without copying: this component re-renders on
@@ -758,6 +761,11 @@ function ChatMessagesImpl({
 													retryMessage &&
 													!sessionVersioningPending
 														? retryPrompt?.onClick
+														: undefined
+												}
+												creditsModel={
+													message === lastConversationMessage
+														? modelId
 														: undefined
 												}
 												onEditMessage={

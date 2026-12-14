@@ -2883,6 +2883,36 @@ export async function handleCommand(
 		return { signedIn: true, messages: body.messages ?? [] };
 	}
 
+	// Credits for a model that has none ready: { action: "check" | "move", model }.
+	// "move" brings them over from other models, only on the user's click.
+	// Signed out or a failed request answers null.
+	if (command === "segra_move") {
+		const settings = new ProviderSettingsManager().getProviderSettings("segra");
+		const apiKey = getPersistedProviderApiKey("segra", settings);
+		if (!apiKey) return { move: null };
+		const url = `${resolveSegraBaseUrl(settings?.baseUrl)}/move`;
+		const model = String(args?.model ?? "default");
+		const post = args?.action === "move";
+		try {
+			const response = await fetch(
+				post ? url : `${url}?model=${encodeURIComponent(model)}`,
+				{
+					method: post ? "POST" : "GET",
+					headers: {
+						authorization: `Bearer ${apiKey}`,
+						"content-type": "application/json",
+					},
+					body: post ? JSON.stringify({ model }) : undefined,
+					// A move waits for the wallet worker and a few transactions.
+					signal: AbortSignal.timeout(post ? 90_000 : 30_000),
+				},
+			);
+			return { move: response.ok ? await response.json() : null };
+		} catch {
+			return { move: null };
+		}
+	}
+
 	// Built-in local models (local-models.ts): download, list, delete.
 	if (LOCAL_MODEL_COMMANDS.has(command)) {
 		return await handleLocalModelsCommand(command, args);

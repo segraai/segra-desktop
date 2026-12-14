@@ -308,11 +308,15 @@ export type SegraBillingFailure = {
 /** What a provider's "insufficient balance" rejection is shown as. */
 export const OUT_OF_CREDITS_MESSAGE = "You're out of credits for this model.";
 
-/** The 0G provider's raw "insufficient balance" rejection (never shown). */
+/**
+ * The model has no money: the 0G provider's raw "insufficient balance"
+ * rejection (never shown), or the Segra server's 409 for an unfunded model.
+ */
 export function isProviderBalanceFailure(description: string): boolean {
 	return (
-		/insufficient balance/i.test(description) &&
-		/locked balance|0g-compute-cli|transfer-fund|\b0G\b/i.test(description)
+		/no credits ready/i.test(description) ||
+		(/insufficient balance/i.test(description) &&
+			/locked balance|0g-compute-cli|transfer-fund|\b0G\b/i.test(description))
 	);
 }
 

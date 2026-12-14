@@ -99,6 +99,9 @@ const SEGRA_MODEL_LABELS = new Map([
 	],
 ]);
 
+export const segraModelLabel = (modelId: string) =>
+	SEGRA_MODEL_LABELS.get(modelId.toLowerCase())?.label;
+
 /** Segra's picker: models the account can use, then Pro models, labelled. */
 export function applySegraAccess(
 	picker: ModelPickerData,

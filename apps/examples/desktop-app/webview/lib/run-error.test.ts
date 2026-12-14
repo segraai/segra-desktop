@@ -55,4 +55,11 @@ describe("provider balance failure", () => {
 		expect(segraBillingFailure(text)?.kind).toBe("out_of_credits");
 		expect(isCredentialFailure(text)).toBe(false);
 	});
+	it("treats the server's unfunded-model answer the same way", () => {
+		const text = formatRunError(
+			"The run failed: There are no credits ready for this model.",
+			"segra",
+		);
+		expect(text).toBe("You're out of credits for this model.");
+	});
 });

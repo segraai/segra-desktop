@@ -2747,6 +2747,7 @@ function ChatThreadPane({
 							/>
 						) : (
 							<ChatMessages
+								modelId={config.model}
 								onAnswerAskQuestion={handleAnswerAskQuestion}
 								onApproveToolApproval={handleApproveToolApproval}
 								onRejectToolApproval={handleRejectToolApproval}

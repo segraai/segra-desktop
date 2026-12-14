@@ -34,9 +34,9 @@ import { cn } from "@/lib/utils";
 import { MemoizedMarkdown } from "../../../ui/markdown";
 import { formatChatMessageContent } from "../message-content";
 import { isSystemSteeringMessage } from "./group-messages";
-import { OutOfCreditsNotice } from "./out-of-credits-notice";
 import { MessageImageCarousel } from "./image-carousel";
 import { ImageContextMenu } from "./image-lightbox";
+import { OutOfCreditsNotice } from "./out-of-credits-notice";
 import { ReasoningBlock } from "./reasoning-block";
 
 function MessageImages({
@@ -150,6 +150,7 @@ export const MessageBubble = memo(function MessageBubble({
 	onCopyMessage,
 	onRetryPrompt,
 	autoRetry,
+	creditsModel,
 	onExpandImage,
 	onEditMessage,
 	editDisabled = false,
@@ -178,6 +179,8 @@ export const MessageBubble = memo(function MessageBubble({
 	onRetryPrompt?: () => Promise<void>;
 	/** Retry for the latest failed turn, when one is available (out-of-credits notice only). */
 	autoRetry?: () => Promise<void>;
+	/** The selected model, set only when this message ends the conversation. */
+	creditsModel?: string;
 	onCopyMessage?: (messageId: string, content: string) => void | Promise<void>;
 	onExpandImage?: (image: ChatMessageImage) => void;
 	onEditMessage?: (
@@ -320,8 +323,12 @@ export const MessageBubble = memo(function MessageBubble({
 					<MessageMedia media={message.media} onExpandImage={onExpandImage} />
 				) : null}
 
-				{billingFailure?.kind === "out_of_credits" ? (
-					<OutOfCreditsNotice onAutoRetry={autoRetry} />
+				{billingFailure?.kind === "out_of_credits" && creditsModel ? (
+					<OutOfCreditsNotice
+						key={creditsModel}
+						model={creditsModel}
+						onRetry={autoRetry}
+					/>
 				) : displayContent ? (
 					<div className="min-w-0 max-w-full wrap-break-word">
 						<MemoizedMarkdown

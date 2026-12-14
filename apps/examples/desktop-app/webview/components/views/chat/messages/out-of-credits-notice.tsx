@@ -1,84 +1,125 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { formatCredits } from "@/components/segra-balance";
+import { SegraFeedbackDialog } from "@/components/segra-feedback-dialog";
 import { Button } from "@/components/ui/button";
-import { useSegraAccount } from "@/components/segra-balance";
-import { openExternalUrl } from "@/lib/desktop-client";
+import { desktopClient } from "@/lib/desktop-client";
+import { segraModelLabel } from "@/lib/segra-models";
 
-const AUTO_RETRY_MS = 60_000;
-// A retry that fails the same way mounts a new notice: don't loop every minute.
-const AUTO_RETRY_COOLDOWN_MS = 5 * 60_000;
-let lastAutoRetryAt = 0;
+// `{segra}/move`, as relayed by the sidecar's `segra_move` command.
+type Move = {
+	state: "ready" | "preparing" | "movable" | "moving" | "top_up";
+	from?: Array<{ model: string; name: string; credits: number }>;
+};
 
-/** Friendly "out of credits" notice; the wording depends on the live account. */
+const POLL_MS = 10_000;
+const MAX_WAIT_MS = 70_000;
+
+/**
+ * Shown when the selected model has no money: offers to move credits from other
+ * models (only on a click), or says how to get a top-up.
+ */
 export function OutOfCreditsNotice({
-	onAutoRetry,
+	model,
+	onRetry,
 }: {
-	onAutoRetry?: () => Promise<void>;
+	model: string;
+	onRetry?: () => Promise<void>;
 }) {
-	const { account, proUrl } = useSegraAccount();
-	const empty = account
-		? !account.rebalancing &&
-			(account.credits <= 0 || account.status === "empty")
-		: true;
-	// Credits exist: the provider account is still being funded, so retry once.
-	const preparing = !empty;
-	const retryRef = useRef(onAutoRetry);
-	retryRef.current = onAutoRetry;
-	const canAutoRetry =
-		preparing &&
-		Boolean(onAutoRetry) &&
-		Date.now() - lastAutoRetryAt >= AUTO_RETRY_COOLDOWN_MS;
-	useEffect(() => {
-		if (!canAutoRetry) return;
-		const timer = window.setTimeout(() => {
-			lastAutoRetryAt = Date.now();
-			void retryRef.current?.();
-		}, AUTO_RETRY_MS);
-		return () => window.clearTimeout(timer);
-	}, [canAutoRetry]);
+	// null until the first answer; "slow" once waiting passed MAX_WAIT_MS.
+	const [view, setView] = useState<Move | "slow" | null>(null);
+	const [feedbackOpen, setFeedbackOpen] = useState(false);
+	const retryRef = useRef(onRetry);
+	retryRef.current = onRetry;
+	const mounted = useRef(true);
+	const timer = useRef<number>(undefined);
 
-	const paid = account?.tier === "paid";
-	const button = proUrl ? (
-		<div>
-			<Button
-				onClick={() => void openExternalUrl(proUrl)}
-				size="sm"
-				type="button"
-				variant="outline"
-			>
-				{paid ? "Top up credits" : "Get credits"}
-			</Button>
-		</div>
-	) : null;
-	if (preparing) {
-		// Credits held at other models' accounts never move here, so offer a way out.
-		return (
-			<div className="flex flex-col gap-2">
-				<p>
-					<strong>Getting your credits ready for this model.</strong>
-				</p>
-				<p>
-					This usually takes about a minute. Press Retry shortly.
-					{canAutoRetry ? " Retrying in a minute…" : ""} If this keeps
-					happening, top up your credits or switch to another model.
-				</p>
-				{button}
-			</div>
-		);
+	// `retry`: the user asked for a move, so rerun once when it arrives.
+	const ask = useCallback(
+		async (action: "check" | "move", retry: boolean, deadline: number) => {
+			const answer = await desktopClient
+				.invoke<{ move: Move | null }>("segra_move", { action, model })
+				.then((result) => result?.move)
+				.catch(() => null);
+			// After the click, a slow or busy server may still be moving: keep asking.
+			const move: Move | null | undefined =
+				answer ?? (retry ? { state: "moving" } : null);
+			if (!mounted.current) return;
+			const state = move?.state;
+			if (state === "preparing" || state === "moving") {
+				if (Date.now() >= deadline) return setView("slow");
+				timer.current = window.setTimeout(
+					() => void ask("check", retry, deadline),
+					POLL_MS,
+				);
+			}
+			setView(move ?? { state: "top_up" });
+			if (state === "ready" && retry) void retryRef.current?.();
+		},
+		[model],
+	);
+
+	useEffect(() => {
+		mounted.current = true;
+		void ask("check", false, Date.now() + MAX_WAIT_MS);
+		return () => {
+			mounted.current = false;
+			window.clearTimeout(timer.current);
+		};
+	}, [ask]);
+
+	const label = segraModelLabel(model) ?? "this model";
+	let text: string;
+	let buttons: Array<[string, () => void]> = [];
+	if (view === null) {
+		text = "Checking your credits...";
+	} else if (view === "slow") {
+		text = "Still moving your credits. Press Retry in a few minutes.";
+	} else if (view.state === "preparing" || view.state === "moving") {
+		text = "Getting your credits ready...";
+	} else if (view.state === "ready") {
+		text = `Your credits for ${label} are ready.`;
+		if (onRetry) buttons = [["Retry", () => void onRetry()]];
+	} else if (view.state === "movable") {
+		const from = view.from ?? [];
+		const total = from.reduce((sum, source) => sum + source.credits, 0);
+		text = `${formatCredits(total)} credits are on ${from.map((source) => source.name).join(" and ")}. Bring them to ${label}?`;
+		buttons = [
+			[
+				"Move credits",
+				() => {
+					setView({ state: "moving" });
+					void ask("move", true, Date.now() + MAX_WAIT_MS);
+				},
+			],
+			["No thanks", () => setView({ state: "top_up" })],
+		];
+	} else {
+		text =
+			"You need a top-up. Open Send feedback in the left sidebar, tell us what you like and don't like, and we'll send you some credits.";
+		buttons = [["Send feedback", () => setFeedbackOpen(true)]];
 	}
-	const ask = !account
-		? "Top up your credits"
-		: paid
-			? "Top up your credits or contact support"
-			: "Ask for more credits";
+
 	return (
 		<div className="flex flex-col gap-2">
-			<p>
-				<strong>You're out of credits.</strong>
-			</p>
-			<p>Your work so far is saved. {ask}, then press Retry.</p>
-			{button}
+			<output>{text}</output>
+			{buttons.length > 0 ? (
+				<div className="flex gap-2">
+					{buttons.map(([name, onClick]) => (
+						<Button
+							key={name}
+							onClick={onClick}
+							size="sm"
+							type="button"
+							variant="outline"
+						>
+							{name}
+						</Button>
+					))}
+				</div>
+			) : null}
+			<SegraFeedbackDialog onOpenChange={setFeedbackOpen} open={feedbackOpen} />
 		</div>
 	);
 }

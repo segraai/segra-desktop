@@ -9,7 +9,7 @@ import {
 } from "@/lib/app-mode";
 import type { ChatMessage } from "@/lib/chat-schema";
 import { MAX_LIVE_COMMAND_OUTPUT_CHARS } from "@/lib/command-output";
-import * as segraBalance from "@/components/segra-balance";
+import { desktopClient } from "@/lib/desktop-client";
 import { ChatMessages } from "./chat-messages";
 
 // @pierre/diffs' custom element adopts constructable stylesheets, which jsdom
@@ -2896,117 +2896,113 @@ describe("ChatMessages folded working steps", () => {
 });
 
 describe("ChatMessages out of credits", () => {
-	const failure: ChatMessage = {
-		id: "error-credits",
-		sessionId: "session-1",
-		role: "error",
-		content: "You're out of credits for this model.",
-		createdAt: 2,
-		meta: { providerId: "segra" },
+	const messages: ChatMessage[] = [
+		{
+			id: "u1",
+			sessionId: "session-1",
+			role: "user",
+			content: "hi",
+			createdAt: 1,
+		},
+		{
+			id: "error-credits",
+			sessionId: "session-1",
+			role: "error",
+			content:
+				"The run failed: There are no credits ready for glm-5.3-flash yet.",
+			createdAt: 2,
+			meta: { providerId: "segra" },
+		},
+	];
+	const movable = {
+		state: "movable",
+		credits: 0,
+		from: [{ model: "0gm", name: "Basic", credits: 12 }],
 	};
-	const mockAccount = (account: segraBalance.SegraAccount | null) =>
-		vi.spyOn(segraBalance, "useSegraAccount").mockReturnValue({
-			account,
-			proUrl: "https://segra.ai/pro",
-			signedIn: true,
-			refresh: async () => {},
+	/** Answers `segra_move` with these states in turn, repeating the last. */
+	const mockMove = (...answers: Array<{ state: string }>) => {
+		const actions: string[] = [];
+		vi.spyOn(desktopClient, "invoke").mockImplementation((async (
+			command: string,
+			args?: { action?: string },
+		) => {
+			if (command !== "segra_move") return { signedIn: true, messages: [] };
+			actions.push(args?.action ?? "");
+			return { move: answers.length > 1 ? answers.shift() : answers[0] };
+		}) as never);
+		return actions;
+	};
+	const onClick = vi.fn(async () => {});
+	const render = () =>
+		renderMessages(messages, {
+			error: null,
+			status: "failed",
+			modelId: "glm-5.3-flash",
+			retryPrompt: { submittedAt: 1, dispatchFailed: false, onClick },
 		});
-	const base = { userId: "u", status: "ok" as const };
-
-	it("offers Get credits to an empty free account", async () => {
-		mockAccount({ ...base, tier: "free", credits: 0, status: "empty" });
-		await renderMessages([failure], { error: null, status: "failed" });
-		expect(container.textContent).toContain("Ask for more credits");
-		expect(container.textContent).not.toContain("0G");
-		const labels = [...container.querySelectorAll("button")].map(
-			(b) => b.textContent,
+	const click = async (label: string) => {
+		const button = [...document.querySelectorAll("button")].find(
+			(candidate) => candidate.textContent === label,
 		);
-		expect(labels).toContain("Get credits");
-	});
-
-	it("treats a rebalancing account as getting credits ready", async () => {
-		mockAccount({
-			...base,
-			tier: "paid",
-			credits: 0,
-			status: "empty",
-			rebalancing: true,
+		expect(button).toBeDefined();
+		await act(async () => button?.click());
+	};
+	const wait = (ms: number) =>
+		act(async () => {
+			await vi.advanceTimersByTimeAsync(ms);
 		});
-		await renderMessages([failure], { error: null, status: "failed" });
-		expect(container.textContent).toContain("Getting your credits ready");
-	});
 
-	it("offers Top up credits to an empty paid account", async () => {
-		mockAccount({ ...base, tier: "paid", credits: 0, status: "empty" });
-		await renderMessages([failure], { error: null, status: "failed" });
-		expect(container.textContent).toContain("contact support");
-		const labels = [...container.querySelectorAll("button")].map(
-			(b) => b.textContent,
-		);
-		expect(labels).toContain("Top up credits");
-	});
-
-	it("retries once after a minute when credits exist", async () => {
+	beforeEach(() => {
 		vi.useFakeTimers();
-		try {
-			mockAccount({ ...base, tier: "paid", credits: 50 });
-			const onClick = vi.fn(async () => {});
-			await renderMessages(
-				[
-					{
-						id: "u1",
-						sessionId: "session-1",
-						role: "user",
-						content: "hi",
-						createdAt: 1,
-					},
-					failure,
-				],
-				{
-					error: null,
-					status: "failed",
-					retryPrompt: { submittedAt: 1, dispatchFailed: false, onClick },
-				},
-			);
-			expect(container.textContent).toContain("Getting your credits ready");
-			expect(onClick).not.toHaveBeenCalled();
-			await act(async () => {
-				vi.advanceTimersByTime(60_000);
-			});
-			expect(onClick).toHaveBeenCalledTimes(1);
-			expect(container.textContent).toContain("Top up credits");
-			// The retry fails the same way: the new notice must not retry again.
-			await renderMessages(
-				[
-					{
-						id: "u1",
-						sessionId: "session-1",
-						role: "user",
-						content: "hi",
-						createdAt: 1,
-					},
-					failure,
-					{
-						id: "u2",
-						sessionId: "session-1",
-						role: "user",
-						content: "hi",
-						createdAt: 3,
-					},
-					{ ...failure, id: "error-credits-2", createdAt: 4 },
-				],
-				{
-					error: null,
-					status: "failed",
-					retryPrompt: { submittedAt: 3, dispatchFailed: false, onClick },
-				},
-			);
-			await act(async () => {
-				vi.advanceTimersByTime(120_000);
-			});
-			expect(onClick).toHaveBeenCalledTimes(1);
-		} finally {
-			vi.useRealTimers();
-		}
+		onClick.mockClear();
+	});
+	afterEach(() => {
+		vi.useRealTimers();
+	});
+
+	it("moves credits on a click, then retries once when ready", async () => {
+		const actions = mockMove(movable, { state: "moving" }, { state: "ready" });
+		await render();
+		expect(container.textContent).toContain(
+			"12 credits are on Basic. Bring them to Advanced · GLM 5.3 Flash?",
+		);
+		await wait(60_000);
+		expect(actions).toEqual(["check"]);
+		await click("Move credits");
+		expect(container.textContent).toContain("Getting your credits ready");
+		await wait(10_000);
+		expect(onClick).toHaveBeenCalledTimes(1);
+		await wait(120_000);
+		expect(onClick).toHaveBeenCalledTimes(1);
+		expect(actions).toEqual(["check", "move", "check"]);
+	});
+
+	it("asks for feedback instead when the user declines", async () => {
+		const actions = mockMove(movable);
+		await render();
+		await click("No thanks");
+		expect(container.textContent).toContain("You need a top-up");
+		await click("Send feedback");
+		expect(document.querySelector('[role="dialog"]')).not.toBeNull();
+		expect(actions).toEqual(["check"]);
+	});
+
+	it("shows the top-up text when there is nothing to move", async () => {
+		mockMove({ state: "top_up" });
+		await render();
+		expect(container.textContent).toContain("You need a top-up");
+		expect(container.textContent).not.toContain("The run failed");
+		expect(onClick).not.toHaveBeenCalled();
+	});
+
+	it("stops waiting after 70 seconds", async () => {
+		const actions = mockMove({ state: "preparing" });
+		await render();
+		expect(container.textContent).toContain("Getting your credits ready");
+		await wait(70_000);
+		expect(container.textContent).toContain("Still moving your credits");
+		await wait(60_000);
+		expect(actions).toHaveLength(8);
+		expect(onClick).not.toHaveBeenCalled();
 	});
 });
